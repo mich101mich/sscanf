@@ -1,6 +1,6 @@
 # Release Checklist
 
-- Run `test.sh`
+- Run `cargo full-test`
   - Coverage is acceptable
 - Resolve any TODOs and FIXMEs
 - Check Cargo.toml

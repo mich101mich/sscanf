@@ -22,5 +22,8 @@ regex-automata = "0.4.0" # Note when updating: regex-automata depends on regex-s
 regex-syntax = "0.8.0" # Should match regex-syntax in sscanf_macro/Cargo.toml
 
 [dev-dependencies]
-err_span_check = "0.1.1"
+err_span_check = "0.2.0"
 rustc_version = "0.4.0"
+
+[package.metadata.full-test]
+err_span_check_test = "error_message_tests"
