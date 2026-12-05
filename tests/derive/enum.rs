@@ -158,14 +158,11 @@ fn autogen_cases() {
 
             for (name, input) in &cases {
                 let result = sscanf!(input, "{Word}");
-                if accepted.contains(name) {
-                    if result.is_none() {
-                        errors.push_str(&format!(r#"input "{}" should match autogen="{}""#, input, $case));
-                    }
-                } else {
-                    if result.is_some() {
-                        errors.push_str(&format!(r#"input "{}" incorrectly matched autogen="{}""#, input, $case));
-                    }
+                match (accepted.contains(name), result) {
+                    (true, Some(_)) => (), // successfully matched
+                    (true, None) => errors.push_str(&format!(r#"input "{}" should match autogen="{}""#, input, $case)),
+                    (false, Some(_)) => errors.push_str(&format!(r#"input "{}" incorrectly matched autogen="{}""#, input, $case)),
+                    (false, None) => (), // correctly did not match
                 }
             }
         }};
