@@ -465,7 +465,7 @@ impl_float!(f32, f64);
 mod tests {
     use super::*;
 
-    fn to_string_radix(digit: i32) -> char {
+    fn to_string_radix(digit: u32) -> char {
         "0123456789abcdefghijklmnopqrstuvwxyz".as_bytes()[digit as usize] as char
     }
     /// Adds one to a string representation of a number in the given radix.
@@ -478,30 +478,25 @@ mod tests {
         } else {
             false
         };
-        let bytes = s.as_bytes();
         let mut carry = 1;
-        let mut result = Vec::with_capacity(bytes.len());
-        for &byte in bytes.iter().rev() {
-            let mut digit = (byte as char).to_digit(radix).unwrap() as i32;
-            digit += carry;
-            carry = 0;
-            if digit >= radix as i32 {
-                digit -= radix as i32;
-                carry = 1;
-            } else if digit < 0 {
-                digit += radix as i32;
-                carry = -1;
-            }
-            result.push(to_string_radix(digit));
-        }
+        let mut result: Vec<char> = s
+            .as_bytes()
+            .iter()
+            .rev()
+            .map(|byte| {
+                let mut digit = (*byte as char).to_digit(radix).unwrap();
+                digit += carry;
+                carry = digit / radix;
+                to_string_radix(digit % radix)
+            })
+            .collect();
         if carry > 0 {
             result.push(to_string_radix(carry));
         }
         if negative {
             result.push('-');
         }
-        result.reverse();
-        result.into_iter().collect()
+        result.into_iter().rev().collect()
     }
 
     #[track_caller]
