@@ -47,6 +47,7 @@ pub struct ParserCache {
 }
 
 impl ParserCache {
+    /// Creates a new, empty `ParserCache`.
     pub const fn new() -> Self {
         Self {
             inner: RefCell::new([const { None }; 10]),

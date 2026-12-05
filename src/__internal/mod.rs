@@ -1,15 +1,15 @@
-use crate::{
-    CompiledParser,
-    advanced::{Match, Matcher},
-};
+//! Internal utilities for the `sscanf` crate. Public since they are used by the sscanf_macro generated code.
 
-use std::{cell::Cell, rc::Rc, thread::LocalKey};
+use crate::advanced::{Match, Matcher};
 
-use regex_automata::util::captures::Captures;
+use std::{rc::Rc, thread::LocalKey};
 
+mod cache_entry;
 mod parser_cache;
+use cache_entry::CacheEntry;
 pub use parser_cache::ParserCache;
 
+/// Internal implementation of the `sscanf` parsing logic.
 #[track_caller]
 pub fn sscanf_parse_impl<'input, T>(
     input: &'input str,
@@ -37,45 +37,4 @@ pub fn sscanf_parse_impl<'input, T>(
     cache.put_captures(captures);
 
     ret
-}
-
-struct CacheEntry {
-    matcher: Matcher,
-    parser: CompiledParser,
-    captures: Cell<Option<Captures>>,
-}
-
-impl CacheEntry {
-    #[track_caller]
-    fn from_matcher(matcher: Matcher) -> Self {
-        let (regex, match_tree_template) = matcher.to_regex_and_template();
-        let captures = regex.create_captures();
-        Self {
-            parser: CompiledParser {
-                regex,
-                match_tree_template,
-            },
-            matcher,
-            captures: Cell::new(Some(captures)),
-        }
-    }
-
-    fn take_captures(&self) -> Captures {
-        self.captures
-            .take()
-            .unwrap_or_else(|| self.parser.regex.create_captures())
-    }
-
-    fn put_captures(&self, captures: Captures) {
-        self.captures.set(Some(captures));
-    }
-}
-
-impl std::fmt::Debug for CacheEntry {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CacheEntry")
-            .field("matcher", &self.matcher)
-            .field("parser", &self.parser)
-            .finish()
-    }
 }
