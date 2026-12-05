@@ -51,7 +51,7 @@ impl<'a> FromFormatString<'a> for RegexOverride<'a> {
         }
         let src = parser.slice_since(start);
 
-        if let Err(err) = regex_syntax::Parser::new().parse(&regex) {
+        if let Err(err) = regex_syntax::parse(&regex) {
             bail!(src => "invalid regex override: {}", err);
         }
 

@@ -1,7 +1,5 @@
 use crate::{FromScanf, advanced::*};
 
-use regex_syntax::hir::{Hir, Look};
-
 /// A parser that can be reused to parse multiple inputs.
 ///
 /// This type is typically created via [`sscanf_parser`](crate::sscanf_parser). Though it can be constructed directly,
@@ -43,40 +41,12 @@ impl<'input, T> Parser<'input, T> {
     ///
     /// Prefer [`Parser::new`], which constructs the matcher and parser from `T` to ensure consistency.
     /// This method is exposed for situations without a single `T`, like the `sscanf!` macro.
+    #[track_caller]
     pub fn from_matcher(
         matcher: Matcher,
         parse_fn: impl Fn(Match<'_, 'input>) -> Option<T> + 'static + Send + Sync,
     ) -> Self {
-        // We need to re-index the capture groups. Capture group 0 is the whole match, so our matchers
-        // should start at 1. However, since our outermost Matcher is itself the whole match, we assign it
-        // to group 0 but then remove it again after compilation.
-        let mut capture_index = 0;
-        let (capture, match_tree_template) = matcher.compile(&mut capture_index);
-
-        // Remove the outermost capture group since it is identical to the whole match.
-        let hir = *capture.sub;
-        capture_index -= 1;
-
-        // Ensure we match the entire input string (equivalent to adding `^` and `$` around the regex)
-        let hir = Hir::concat(vec![Hir::look(Look::Start), hir, Hir::look(Look::End)]);
-
-        if hir.properties().explicit_captures_len() != capture_index {
-            // Since we manually re-indexed the capture groups, this should never happen
-            panic!(
-                "sscanf: Internal Error: Matcher has mismatched number of capture groups! Expected {capture_index}, got {}",
-                hir.properties().explicit_captures_len()
-            );
-        }
-
-        let regex = regex_automata::meta::Regex::builder()
-            .build_from_hir(&hir)
-            .expect("sscanf: Failed to compile regex from Matcher");
-        // Since build_from_hir doesn't need to parse the regex from text, there are only very few reasons for it to
-        // fail. These are:
-        // - Size limits being exceeded (hard error, usually from terrible/malicious custom regex)
-        // - Conflicting capture indices (we index them ourselves, so this should never happen)
-        // - Internal errors in regex-automata (the regex crate is very well tested, so this should never happen)
-
+        let (regex, match_tree_template) = matcher.into_regex();
         Self {
             regex,
             match_tree_template,

@@ -2,10 +2,10 @@ use super::{MatchTreeKind, MatchTreeTemplate};
 
 use std::borrow::Cow;
 
-use regex_syntax::hir::{Capture, Hir};
-
 #[expect(unused_imports, reason = "for doc links")]
 use crate::{FromScanf, advanced::Match};
+
+mod compile;
 
 /// A type for matching input strings.
 ///
@@ -47,17 +47,35 @@ pub enum Matcher {
 /// Implementation details of [`Matcher::Regex`].
 #[derive(Debug, Clone)]
 pub struct RegexMatcher {
-    hir: Hir,
+    source: RegexMatcherSource,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum RegexMatcherSource {
+    MatcherFromRegex(Cow<'static, str>),
+    FromScanfSimple {
+        regex: &'static str,
+        implementer: &'static str,
+    },
+    Integer {
+        bits: u32,
+        signed: bool,
+        options: super::NumberFormatOption,
+    },
+    Char,
+    AnyStr,
 }
 
 impl Matcher {
     /// Create a new matcher from a regex string.
     ///
+    /// <div class="warning">
+    /// Passing an invalid regex to this function will cause a panic the first time that the matcher is used!
+    /// </div>
+    ///
     /// Use [`Match::as_regex_matches`] to extract the matches of any capture groups in the regex.
-    pub fn from_regex(regex: impl AsRef<str>) -> Result<Self, String> {
-        regex_syntax::parse(regex.as_ref())
-            .map(|hir| Self::Regex(RegexMatcher { hir }))
-            .map_err(|err| err.to_string())
+    pub fn from_regex(regex: impl Into<Cow<'static, str>>) -> Self {
+        Self::from_raw(RegexMatcherSource::MatcherFromRegex(regex.into()))
     }
 
     /// Returns a new matcher that makes this matcher optional.
@@ -68,74 +86,8 @@ impl Matcher {
     }
 
     /// Internal constructor for a matcher from a raw HIR. Not public to avoid having a dependency in the public API.
-    pub(crate) fn from_raw(hir: Hir) -> Self {
-        Self::Regex(RegexMatcher { hir })
-    }
-
-    pub(crate) fn compile(self, capture_index: &mut usize) -> (Capture, MatchTreeTemplate) {
-        let index = *capture_index;
-        *capture_index += 1;
-        let (hir, kind) = match self {
-            Matcher::Regex(RegexMatcher { mut hir }) => {
-                let start_index = *capture_index;
-                compile_raw(&mut hir, capture_index);
-                let end_index = *capture_index;
-                (hir, MatchTreeKind::Regex(start_index..end_index))
-            }
-            Matcher::Seq(matchers) => {
-                let mut hirs = vec![];
-                let mut children = vec![];
-                for matcher in matchers {
-                    match matcher {
-                        MatchPart::Matcher(matcher) => {
-                            let (capture, child_index) = matcher.compile(capture_index);
-                            hirs.push(Hir::capture(capture));
-                            children.push(Some(child_index));
-                        }
-                        MatchPart::Regex(RegexPart { mut hir }) => {
-                            strip_captures(&mut hir);
-                            hirs.push(hir);
-                            children.push(None);
-                        }
-                        MatchPart::Literal(Cow::Owned(s)) => {
-                            let hir = Hir::literal(s.into_bytes().into_boxed_slice());
-                            hirs.push(hir);
-                            children.push(None);
-                        }
-                        MatchPart::Literal(Cow::Borrowed(s)) => {
-                            let hir = Hir::literal(s.as_bytes());
-                            hirs.push(hir);
-                            children.push(None);
-                        }
-                    }
-                }
-                (Hir::concat(hirs), MatchTreeKind::Seq(children))
-            }
-            Matcher::Alt(matchers) => {
-                let (hirs, children) = matchers
-                    .into_iter()
-                    .map(|m| m.compile(capture_index))
-                    .map(|(capture, child_index)| (Hir::capture(capture), child_index))
-                    .unzip();
-                (Hir::alternation(hirs), MatchTreeKind::Alt(children))
-            }
-            Matcher::Optional(matcher) => {
-                let (capture, child_index) = matcher.compile(capture_index);
-                let hir = Hir::repetition(regex_syntax::hir::Repetition {
-                    min: 0,
-                    max: Some(1),
-                    greedy: true,
-                    sub: Box::new(Hir::capture(capture)),
-                });
-                (hir, MatchTreeKind::Optional(Box::new(child_index)))
-            }
-        };
-        let capture = Capture {
-            index: u32::try_from(index).expect("capture index overflowed u32"),
-            name: None,
-            sub: Box::new(hir),
-        };
-        (capture, MatchTreeTemplate { index, kind })
+    pub(crate) fn from_raw(source: RegexMatcherSource) -> Self {
+        Self::Regex(RegexMatcher { source })
     }
 
     /// Convert a matcher to a regex string.
@@ -150,7 +102,7 @@ impl Matcher {
     pub fn debug_to_regex(&self) -> String {
         let mut capture_index = 0;
         let (capture, _) = self.clone().compile(&mut capture_index);
-        Hir::capture(capture).to_string()
+        regex_syntax::hir::Hir::capture(capture).to_string()
     }
 }
 
@@ -170,18 +122,20 @@ pub enum MatchPart {
 /// Internal representation of [`MatchPart::Regex`].
 #[derive(Debug, Clone)]
 pub struct RegexPart {
-    hir: Hir,
+    source: Cow<'static, str>,
 }
 
 impl MatchPart {
     /// Create a [`MatchPart::Regex`] from a regex string.
     ///
+    /// <div class="warning">
+    /// Passing an invalid regex to this function will cause a panic the first time that the matcher is used!
+    /// </div>
+    ///
     /// Any capture groups will be removed. If you need capture groups, use a [`MatchPart::Matcher`] containing a
     /// [`Matcher::from_regex`].
-    pub fn regex(s: impl AsRef<str>) -> Result<Self, String> {
-        regex_syntax::parse(s.as_ref())
-            .map(|hir| MatchPart::Regex(RegexPart { hir }))
-            .map_err(|err| format!("sscanf: Invalid regex segment: {err}"))
+    pub fn regex(s: impl Into<Cow<'static, str>>) -> Self {
+        MatchPart::Regex(RegexPart { source: s.into() })
     }
     /// Convenience method to create a [`MatchPart::Literal`] from a `String`, `&'static str`, or `Cow<str>`.
     pub fn literal(s: impl Into<Cow<'static, str>>) -> Self {
@@ -195,118 +149,9 @@ impl From<Matcher> for MatchPart {
     }
 }
 
-/// Re-assign capture indices in an existing HIR.
-///
-/// This is an (undocumented) flaw in the regex_syntax crate. It assumes that an HIR was created from a single call
-/// to the parser, with continuous capture indices. But when composing HIRs from multiple sources like we do,
-/// this assumption doesn't hold. So we need to re-assign the capture indices to ensure they follow the requirements.\
-/// These are:
-/// - Capture indices must be unique
-/// - Capture indices must be in the range 1..=N where N is the number of capture groups
-///
-/// Within those constraints we could arrange them however we want, but the combination requires all indices to be
-/// present, so it makes sense to just assign them sequentially.
-fn compile_raw(hir: &mut Hir, capture_index: &mut usize) {
-    if hir.properties().explicit_captures_len() == 0 {
-        return; // No captures to process
-    }
-    let kind = std::mem::replace(hir, Hir::empty()).into_kind();
-    use regex_syntax::hir::HirKind;
-    match kind {
-        HirKind::Capture(mut capture) => {
-            capture.index = u32::try_from(*capture_index).expect("capture index overflowed u32");
-            *capture_index += 1;
-
-            capture.name = None; // We don't use named captures
-
-            compile_raw(&mut capture.sub, capture_index);
-            *hir = Hir::capture(capture);
-        }
-        HirKind::Repetition(mut repetition) => {
-            compile_raw(&mut repetition.sub, capture_index);
-            *hir = Hir::repetition(repetition);
-        }
-        HirKind::Concat(mut hirs) => {
-            for sub_hir in &mut hirs {
-                compile_raw(sub_hir, capture_index);
-            }
-            *hir = Hir::concat(hirs);
-        }
-        HirKind::Alternation(mut hirs) => {
-            for sub_hir in &mut hirs {
-                compile_raw(sub_hir, capture_index);
-            }
-            *hir = Hir::alternation(hirs);
-        }
-        HirKind::Empty | HirKind::Literal(_) | HirKind::Class(_) | HirKind::Look(_) => {
-            // None of these can contain any captures, but we checked at the start that there are captures present => contradiction
-            unreachable!(
-                r#"sscanf internal error: Encountered capture-free regex containing captures.
-Please report this as a bug.
-Offender: {kind:?}"#,
-            );
-        }
-    }
-}
-
-/// Remove all capture groups from an HIR.
-fn strip_captures(hir: &mut Hir) {
-    if hir.properties().explicit_captures_len() == 0 {
-        return; // Already no captures
-    }
-    let kind = std::mem::replace(hir, Hir::empty()).into_kind();
-    use regex_syntax::hir::HirKind;
-    match kind {
-        HirKind::Capture(capture) => {
-            let mut sub_hir = *capture.sub;
-            strip_captures(&mut sub_hir);
-            *hir = sub_hir;
-        }
-
-        HirKind::Repetition(mut repetition) => {
-            strip_captures(&mut repetition.sub);
-            *hir = Hir::repetition(repetition);
-        }
-        HirKind::Concat(mut hirs) => {
-            for sub_hir in &mut hirs {
-                strip_captures(sub_hir);
-            }
-            *hir = Hir::concat(hirs);
-        }
-        HirKind::Alternation(mut hirs) => {
-            for sub_hir in &mut hirs {
-                strip_captures(sub_hir);
-            }
-            *hir = Hir::alternation(hirs);
-        }
-        HirKind::Empty | HirKind::Literal(_) | HirKind::Class(_) | HirKind::Look(_) => {
-            // None of these can contain any captures, but we checked at the start that there are captures present => contradiction
-            unreachable!(
-                r#"sscanf internal error: Encountered capture-free regex containing captures.
-Please report this as a bug.
-Offender: {kind:?}"#,
-            );
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_strip_captures() {
-        let regex = "(a)|([b-d](e\\.f)?)";
-        let mut hir = regex_syntax::parse(regex).unwrap();
-        strip_captures(&mut hir);
-        assert_eq!(hir.properties().explicit_captures_len(), 0);
-        let hir_str = hir.to_string();
-        assert_eq!(hir_str, "(?:a|(?:[b-d](?:e\\.f)?))");
-
-        strip_captures(&mut hir); // Stripping again should do nothing
-        assert_eq!(hir.properties().explicit_captures_len(), 0);
-        assert_eq!(hir.to_string(), hir_str);
-    }
 
     #[test]
     fn test_debug_to_regex() {
@@ -316,9 +161,9 @@ mod tests {
         let part_4 = r"true|false";
         let matcher = Matcher::Seq(vec![
             MatchPart::literal(part_1),
-            MatchPart::Matcher(Matcher::from_regex(part_2).unwrap()),
+            MatchPart::Matcher(Matcher::from_regex(part_2)),
             MatchPart::literal(String::from(part_3)),
-            MatchPart::Matcher(Matcher::from_regex(part_4).unwrap()),
+            MatchPart::Matcher(Matcher::from_regex(part_4)),
         ]);
 
         let regex_str = matcher.debug_to_regex();

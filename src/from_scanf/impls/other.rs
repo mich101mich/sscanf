@@ -1,17 +1,6 @@
 use std::{borrow::Cow, path::PathBuf};
 
-use regex_syntax::hir::{Dot, Hir, Repetition};
-
 use crate::{advanced::*, *};
-
-fn any_string_matcher() -> Matcher {
-    Matcher::from_raw(Hir::repetition(Repetition {
-        min: 1,
-        max: None,
-        greedy: false,
-        sub: Box::new(Hir::dot(Dot::AnyChar)),
-    }))
-}
 
 /// Matches any sequence of characters.
 ///
@@ -19,7 +8,7 @@ fn any_string_matcher() -> Matcher {
 /// Use [`&str`](#impl-FromScanf<'input>-for-%26str) unless you explicitly need ownership.
 impl FromScanf<'_> for String {
     fn get_matcher(_: &FormatOptions) -> Matcher {
-        any_string_matcher()
+        Matcher::from_raw(RegexMatcherSource::AnyStr)
     }
 
     fn from_match(matches: Match<'_, '_>, _: &FormatOptions) -> Option<Self> {
@@ -38,7 +27,7 @@ impl AcceptsRegexOverride<'_> for String {
 /// using this type. If the input string doesn't live long enough, use [`String`](#impl-FromScanf<'_>-for-String) instead.
 impl<'input> FromScanf<'input> for &'input str {
     fn get_matcher(_: &FormatOptions) -> Matcher {
-        any_string_matcher()
+        Matcher::from_raw(RegexMatcherSource::AnyStr)
     }
 
     fn from_match(matches: Match<'_, 'input>, _: &FormatOptions) -> Option<Self> {
@@ -57,7 +46,7 @@ impl<'input> AcceptsRegexOverride<'input> for &'input str {
 /// using this type. If the input string doesn't live long enough, use [`String`](#impl-FromScanf<'_>-for-String) instead.
 impl<'input> FromScanf<'input> for Cow<'input, str> {
     fn get_matcher(_: &FormatOptions) -> Matcher {
-        any_string_matcher()
+        Matcher::from_raw(RegexMatcherSource::AnyStr)
     }
 
     fn from_match(matches: Match<'_, 'input>, _: &FormatOptions) -> Option<Self> {
@@ -73,7 +62,7 @@ impl<'input> AcceptsRegexOverride<'input> for Cow<'input, str> {
 /// Matches a single character.
 impl FromScanf<'_> for char {
     fn get_matcher(_: &FormatOptions) -> Matcher {
-        Matcher::from_raw(Hir::dot(Dot::AnyChar))
+        Matcher::from_raw(RegexMatcherSource::Char)
     }
 
     fn from_match(matches: Match<'_, '_>, _: &FormatOptions) -> Option<Self> {
@@ -100,25 +89,20 @@ fn parse_char(input: &str) -> Option<char> {
 /// False values: `false`, `0`, `no`, `off`, `f` (all case-insensitive)
 ///
 /// Feel free to open an issue if you have other suggestions for common boolean representations.
-impl FromScanf<'_> for bool {
-    fn get_matcher(_: &FormatOptions) -> Matcher {
-        Matcher::from_regex(r"(?i:true|false|1|0|yes|no|on|off|t|f)").unwrap()
-    }
+impl FromScanfSimple<'_> for bool {
+    const REGEX: &'static str = r"(?i:true|false|1|0|yes|no|on|off|t|f)";
 
-    fn from_match(matches: Match<'_, '_>, _: &FormatOptions) -> Option<Self> {
-        parse_bool(matches.text())
+    fn from_match(input: &str) -> Option<Self> {
+        match input.to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" | "on" | "t" => Some(true),
+            "false" | "0" | "no" | "off" | "f" => Some(false),
+            _ => None,
+        }
     }
 }
 impl AcceptsRegexOverride<'_> for bool {
     fn from_regex_match(input: &str, _: &FormatOptions) -> Option<Self> {
-        parse_bool(input)
-    }
-}
-fn parse_bool(input: &str) -> Option<bool> {
-    match input.to_ascii_lowercase().as_str() {
-        "true" | "1" | "yes" | "on" | "t" => Some(true),
-        "false" | "0" | "no" | "off" | "f" => Some(false),
-        _ => None,
+        <bool as FromScanfSimple<'_>>::from_match(input)
     }
 }
 
@@ -128,7 +112,7 @@ fn parse_bool(input: &str) -> Option<bool> {
 /// If you need more specific parsing (e.g. standard unix paths), consider using a regex override.
 impl FromScanf<'_> for PathBuf {
     fn get_matcher(_: &FormatOptions) -> Matcher {
-        any_string_matcher()
+        Matcher::from_raw(RegexMatcherSource::AnyStr)
     }
 
     fn from_match(matches: Match<'_, '_>, _: &FormatOptions) -> Option<Self> {
@@ -156,7 +140,7 @@ mod tests {
             Matcher::Seq(vec![
                 MatchPart::literal("("),
                 A::get_matcher(options).into(),
-                MatchPart::regex(r",\s*").unwrap(),
+                MatchPart::regex(r",\s*"),
                 B::get_matcher(options).into(),
                 MatchPart::literal(")"),
             ])

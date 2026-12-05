@@ -83,7 +83,7 @@ fn nesting() {
         fn get_matcher(_: &FormatOptions) -> Matcher {
             Matcher::Seq(vec![
                 MatchPart::literal("a"),
-                MatchPart::Matcher(Matcher::from_regex("b").unwrap().optional()),
+                MatchPart::Matcher(Matcher::from_regex("b").optional()),
                 MatchPart::literal("c"),
             ])
         }
@@ -110,7 +110,7 @@ mod context {
     struct FailingStruct;
     impl FromScanf<'_> for FailingStruct {
         fn get_matcher(_: &FormatOptions) -> Matcher {
-            Matcher::from_regex(".*").unwrap()
+            Matcher::from_regex(".*")
         }
         fn from_match(matches: Match<'_, '_>, _: &FormatOptions) -> Option<Self> {
             matches.as_opt();
@@ -264,7 +264,7 @@ Context: sscanf -> as_seq() -> parse 0 as should_panic::context::as_seq_parse_fi
         impl FromScanf<'_> for AltStruct {
             fn get_matcher(f: &FormatOptions) -> Matcher {
                 Matcher::Alt(vec![
-                    Matcher::from_regex("a").unwrap(),
+                    Matcher::from_regex("a"),
                     FailingStruct::get_matcher(f),
                 ])
             }
@@ -290,7 +290,7 @@ Context: sscanf -> as_seq() -> parse 0 as should_panic::context::as_alt::AltStru
         impl FromScanf<'_> for AltStruct {
             fn get_matcher(f: &FormatOptions) -> Matcher {
                 Matcher::Alt(vec![
-                    Matcher::from_regex("a").unwrap(),
+                    Matcher::from_regex("a"),
                     FailingStruct::get_matcher(f),
                 ])
             }

@@ -50,8 +50,8 @@ pub(crate) use template::*;
 ///     // matches either digits or letters, but not both
 ///     fn get_matcher(_: &FormatOptions) -> Matcher {
 ///         Matcher::Alt(vec![
-///             Matcher::from_regex(r"[0-9]+").unwrap(),
-///             Matcher::from_regex(r"[a-zA-Z]+").unwrap(),
+///             Matcher::from_regex(r"[0-9]+"),
+///             Matcher::from_regex(r"[a-zA-Z]+"),
 ///         ])
 ///     }
 ///
@@ -86,8 +86,8 @@ pub(crate) use template::*;
 /// # use sscanf::advanced::Matcher;
 /// # fn get_matcher() -> Matcher {
 /// Matcher::Alt(vec![
-///     Matcher::from_regex(r"[0-9]+").unwrap(),
-///     Matcher::from_regex(r"[a-zA-Z]+").unwrap(),
+///     Matcher::from_regex(r"[0-9]+"),
+///     Matcher::from_regex(r"[a-zA-Z]+"),
 /// ])
 /// # }
 /// ```

@@ -8,7 +8,7 @@ impl MatchPart {
         let tokens = if escape {
             quote! { ::sscanf::advanced::MatchPart::literal(#text) }
         } else {
-            quote! { ::sscanf::advanced::MatchPart::regex(#text).unwrap() } // unwrap: regex was already checked during parsing
+            quote! { ::sscanf::advanced::MatchPart::regex(#text) }
         };
         Self(tokens)
     }
@@ -41,8 +41,8 @@ impl MatchPart {
 
     fn from_custom_regex(regex: &str) -> MatchPart {
         Self(
-            quote! { ::sscanf::advanced::MatchPart::Matcher( ::sscanf::advanced::Matcher::from_regex(#regex).unwrap() ) },
-        ) // unwrap: regex was already checked during attribute parsing
+            quote! { ::sscanf::advanced::MatchPart::Matcher( ::sscanf::advanced::Matcher::from_regex(#regex) ) },
+        )
     }
 }
 

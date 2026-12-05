@@ -147,9 +147,9 @@ use std::str::FromStr;
 ///
 ///     fn get_matcher(_: &FormatOptions) -> Matcher {
 ///         Matcher::Seq(vec![
-///             Matcher::from_regex(r"\S+").unwrap().into(), // first name: non-whitespace characters
+///             Matcher::from_regex(r"\S+").into(), // first name: non-whitespace characters
 ///             MatchPart::literal(" "),
-///             Matcher::from_regex(r"\S+").unwrap().into(), // last name: non-whitespace characters
+///             Matcher::from_regex(r"\S+").into(), // last name: non-whitespace characters
 ///         ])
 ///     }
 ///
@@ -228,7 +228,7 @@ pub trait FromScanf<'input>: Sized {
     /// # struct MyType { first_field: u8, second_field: u8 }
     /// impl sscanf::FromScanf<'_> for MyType {
     ///     fn get_matcher(_: &FormatOptions) -> Matcher {
-    ///         Matcher::from_regex(r"your-(capturing)-(regex)-here").unwrap()
+    ///         Matcher::from_regex(r"your-(capturing)-(regex)-here")
     ///     }
     ///
     ///     fn from_match(matches: Match<'_, '_>, _: &FormatOptions) -> Option<Self> {
@@ -310,11 +310,9 @@ where
 #[diagnostic::do_not_recommend]
 impl<'input, T: FromScanfSimple<'input>> FromScanf<'input> for T {
     fn get_matcher(_: &FormatOptions) -> Matcher {
-        Matcher::from_regex(T::REGEX).unwrap_or_else(|err| {
-            panic!(
-                "sscanf: Invalid REGEX on FromScanfSimple of type {}: {err}",
-                std::any::type_name::<T>()
-            );
+        Matcher::from_raw(crate::advanced::RegexMatcherSource::FromScanfSimple {
+            regex: T::REGEX,
+            implementer: std::any::type_name::<T>(),
         })
     }
 

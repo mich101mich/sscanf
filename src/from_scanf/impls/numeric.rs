@@ -42,103 +42,11 @@ trait PrimitiveNumber: Sized {
 }
 
 fn primitive_get_matcher<T: PrimitiveNumber>(options: &FormatOptions) -> Matcher {
-    let options = &options.number;
-    let radix = options.to_number();
-
-    use regex_syntax::hir::*;
-    fn optional(inner: Hir) -> Hir {
-        // regex_syntax uses a repetition for optional groups
-        Hir::repetition(Repetition {
-            min: 0,
-            max: Some(1),
-            greedy: true,
-            sub: Box::new(inner),
-        })
-    }
-    fn cl(c: char) -> ClassUnicodeRange {
-        ClassUnicodeRange::new(c, c)
-    }
-
-    // The final regex is:
-    // sign prefix ( [ possible_chars ] { 1, num_digits } )
-    // - "sign" matches an optional sign, either '+' or '-'
-    // - "prefix" matches the prefix, if any
-    // - "(...)" creates a capture group for the number itself
-    //   - "[possible_chars]" matches one of the possible characters for the given radix
-    //   - "{1,num_digits}" means repeat the previous character class one to `num_digits` times
-    let mut regex = vec![];
-
-    regex.push(optional(if T::SIGNED {
-        Hir::class(Class::Unicode(ClassUnicode::new([cl('-'), cl('+')]))) // "[-+]?"
-    } else {
-        Hir::literal(b"+".as_slice()) // "\\+?"
-    }));
-
-    fn make_prefix(lower: char) -> Hir {
-        let zero = Hir::literal(b"0".as_slice());
-
-        let upper = lower.to_ascii_uppercase();
-        let specifier = Hir::class(Class::Unicode(ClassUnicode::new([cl(lower), cl(upper)])));
-
-        Hir::concat(vec![zero, specifier])
-    }
-    fn add_prefix(regex: &mut Vec<Hir>, options: NumberFormatOption) {
-        let (lower, policy) = match options {
-            NumberFormatOption::Binary(number_prefix_policy) => ('b', number_prefix_policy),
-            NumberFormatOption::Octal(number_prefix_policy) => ('o', number_prefix_policy),
-            NumberFormatOption::Decimal => return,
-            NumberFormatOption::Hexadecimal(number_prefix_policy) => ('x', number_prefix_policy),
-            NumberFormatOption::Other(_) => return,
-        };
-        match policy {
-            NumberPrefixPolicy::Forbidden => {}
-            NumberPrefixPolicy::Optional => regex.push(optional(make_prefix(lower))),
-            NumberPrefixPolicy::Required => regex.push(make_prefix(lower)),
-        }
-    }
-    add_prefix(&mut regex, *options);
-
-    // possible characters for digits
-    let possible_chars = if radix <= 10 {
-        // "0-{radix - 1}"
-        let range = ClassUnicodeRange::new('0', (b'0' + radix as u8 - 1) as char);
-        Hir::class(Class::Unicode(ClassUnicode::new([range])))
-    } else {
-        // "0-9a-{'a' + radix - 1 - 10}"
-        let number_range = ClassUnicodeRange::new('0', '9');
-        let last_letter_offset = radix as u8 - 1 - 10;
-        let letter_range = ClassUnicodeRange::new('a', (b'a' + last_letter_offset) as char);
-        let upper_letter_range = ClassUnicodeRange::new('A', (b'A' + last_letter_offset) as char);
-        Hir::class(Class::Unicode(ClassUnicode::new([
-            number_range,
-            letter_range,
-            upper_letter_range,
-        ])))
-    };
-
-    let num_digits = if radix == 2 {
-        T::BITS
-    } else {
-        // digit conversion:   num_digits_in_base_a = num_digits_in_base_b * log(b) / log(a)
-        // where log can be any type of logarithm. Since binary is base 2 and log_2(2) = 1,
-        // we can use log_2 to simplify the math
-        f32::ceil(T::BITS as f32 / f32::log2(radix as f32)) as u32
-    };
-
-    let digit_matcher = Hir::repetition(Repetition {
-        min: 1,
-        max: Some(num_digits),
-        greedy: true,
-        sub: Box::new(possible_chars),
-    });
-    let digit_matcher = Hir::capture(Capture {
-        index: 0, // will be overwritten by matcher compilation
-        name: None,
-        sub: Box::new(digit_matcher),
-    });
-    regex.push(digit_matcher);
-
-    Matcher::from_raw(Hir::concat(regex))
+    Matcher::from_raw(RegexMatcherSource::Integer {
+        bits: T::BITS,
+        signed: T::SIGNED,
+        options: options.number,
+    })
 }
 
 fn generic_number_parse<T: PrimitiveNumber>(
@@ -442,13 +350,11 @@ macro_rules! impl_float {
         /// Matches a floating point number.
         ///
         /// See <https://doc.rust-lang.org/std/primitive.f32.html#grammar> for the syntax.
-        impl FromScanf<'_> for $ty {
-            fn get_matcher(_: &FormatOptions) -> Matcher {
-                Matcher::from_regex(FLOAT).unwrap()
-            }
+        impl FromScanfSimple<'_> for $ty {
+            const REGEX: &'static str = FLOAT;
 
-            fn from_match(matches: Match<'_, '_>, _: &FormatOptions) -> Option<Self> {
-                matches.text().parse().ok()
+            fn from_match(input: &str) -> Option<Self> {
+                input.parse().ok()
             }
         }
 
