@@ -61,9 +61,9 @@ use crate::Parser;
 /// ```
 ///
 /// ```compile_fail
-/// // temporary value: does not work
+/// // borrow from a temporary value: does not work
 /// # use sscanf::sscanf;
-/// sscanf!(String::from("5"), "{usize}");
+/// let result: &str = sscanf!(String::from("hello"), "{str}").unwrap();
 /// ```
 ///
 /// More examples are available in the crate root documentation.

@@ -1,5 +1,7 @@
 use crate::{FromScanf, advanced::*};
 
+use regex_automata::{meta::Regex, util::captures::Captures};
+
 /// A parser that can be reused to parse multiple inputs.
 ///
 /// This type is typically created via [`sscanf_parser`](crate::sscanf_parser). Though it can be constructed directly,
@@ -9,17 +11,18 @@ use crate::{FromScanf, advanced::*};
 /// - Types that borrow from the input (like `&str`) must share the same lifetime across all inputs. To parse
 ///   inputs with different lifetimes, create multiple `Parser` instances.
 pub struct Parser<'input, T> {
-    regex: regex_automata::meta::Regex,
-    match_tree_template: MatchTreeTemplate,
+    cache: CompiledParser,
     parse_fn: Box<dyn Fn(Match<'_, 'input>) -> Option<T> + Send + Sync>,
+}
+
+#[derive(Debug)]
+pub(crate) struct CompiledParser {
+    pub(crate) regex: Regex,
+    pub(crate) match_tree_template: MatchTreeTemplate,
 }
 
 impl<'input, T> Parser<'input, T> {
     /// Create a new parser around type `T`.
-    ///
-    /// For a single input, use the convenience function [`sscanf::parse`](crate::parse).
-    ///
-    /// This type is mostly used if you need to cache the parser for multiple uses.
     pub fn new() -> Self
     where
         T: FromScanf<'input>,
@@ -42,29 +45,27 @@ impl<'input, T> Parser<'input, T> {
     /// Prefer [`Parser::new`], which constructs the matcher and parser from `T` to ensure consistency.
     /// This method is exposed for situations without a single `T`, like the `sscanf!` macro.
     #[track_caller]
+    #[doc(hidden)]
     pub fn from_matcher(
         matcher: Matcher,
         parse_fn: impl Fn(Match<'_, 'input>) -> Option<T> + 'static + Send + Sync,
     ) -> Self {
-        let (regex, match_tree_template) = matcher.into_regex();
+        let (regex, match_tree_template) = matcher.to_regex_and_template();
         Self {
-            regex,
-            match_tree_template,
+            cache: CompiledParser {
+                regex,
+                match_tree_template,
+            },
             parse_fn: Box::new(parse_fn),
         }
     }
 
     /// Parse the given input string into a value of type `T`.
     pub fn parse(&self, input: &'input str) -> Option<T> {
-        let mut captures = self.regex.create_captures();
-        self.regex.captures(input, &mut captures);
-        let match_tree = Match::new(
-            &self.match_tree_template,
-            &captures,
-            input,
-            captures.get_group(0)?,
-            Context::Root.into(),
-        );
+        let mut captures = self.cache.regex.create_captures();
+
+        let match_tree = self.cache.match_captures(input, &mut captures)?;
+
         (self.parse_fn)(match_tree)
     }
 }
@@ -78,8 +79,25 @@ impl<'input, T: FromScanf<'input>> Default for Parser<'input, T> {
 impl<T> std::fmt::Debug for Parser<'_, T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct(&format!("Parser<{}>", std::any::type_name::<T>()))
-            .field("regex", &self.regex)
-            .field("match_tree_template", &self.match_tree_template)
+            .field("regex", &self.cache.regex)
+            .field("match_tree_template", &self.cache.match_tree_template)
             .finish()
+    }
+}
+
+impl CompiledParser {
+    pub(crate) fn match_captures<'caller, 'input>(
+        &'caller self,
+        input: &'input str,
+        captures: &'caller mut Captures,
+    ) -> Option<Match<'caller, 'input>> {
+        self.regex.captures(input, captures);
+        Some(Match::new(
+            &self.match_tree_template,
+            captures,
+            input,
+            captures.get_group(0)?,
+            Context::Root.into(),
+        ))
     }
 }

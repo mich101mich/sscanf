@@ -15,11 +15,11 @@ fn main() {
     //~                             error: unclosed group
 
     ///// macros.rs: sscanf!
-    // temporary value: does not work
+    // borrow from a temporary value: does not work
     use sscanf::sscanf;
-    sscanf!(String::from("5"), "{usize}");
-    //~     ^^^^^^^^^^^^^^^^^ error: temporary value dropped while borrowed
-    //~                       label: creates a temporary value which is freed while still in use
+    let result: &str = sscanf!(String::from("hello"), "{str}").unwrap();
+    //~                        ^^^^^^^^^^^^^^^^^^^^^ error: temporary value dropped while borrowed
+    //~                                              label: creates a temporary value which is freed while still in use
 
     ///// from_scanf.rs: FromScanf
     #[derive(sscanf::FromScanf)]

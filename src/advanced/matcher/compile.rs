@@ -4,16 +4,17 @@ use crate::advanced::{NumberFormatOption, NumberPrefixPolicy};
 
 use regex_syntax::hir::*;
 
-use std::borrow::Cow;
-
 impl Matcher {
     #[track_caller]
-    pub(crate) fn into_regex(self: Matcher) -> (regex_automata::meta::Regex, MatchTreeTemplate) {
+    pub(crate) fn to_regex_and_template(&self) -> (regex_automata::meta::Regex, MatchTreeTemplate) {
         // We need to re-index the capture groups. Capture group 0 is the whole match, so our matchers
         // should start at 1. However, since our outermost Matcher is itself the whole match, we assign it
         // to group 0 but then remove it again after compilation.
         let mut capture_index = 0;
-        let (capture, match_tree_template) = self.compile(&mut capture_index);
+        let (capture, match_tree_template) = match self.compile(&mut capture_index) {
+            Ok(result) => result, // manual result match to get custom error and track_caller
+            Err(e) => panic!("{e}"),
+        };
 
         // Remove the outermost capture group since it is identical to the whole match.
         let hir = *capture.sub;
@@ -42,13 +43,15 @@ impl Matcher {
         (regex, match_tree_template)
     }
 
-    #[track_caller]
-    pub(crate) fn compile(self, capture_index: &mut usize) -> (Capture, MatchTreeTemplate) {
+    pub(crate) fn compile(
+        &self,
+        capture_index: &mut usize,
+    ) -> Result<(Capture, MatchTreeTemplate), String> {
         let index = *capture_index;
         *capture_index += 1;
         let (hir, kind) = match self {
             Matcher::Regex(RegexMatcher { source }) => {
-                let mut hir = source.into_hir();
+                let mut hir = source.make_hir()?;
                 let start_index = *capture_index;
                 compile_raw(&mut hir, capture_index);
                 let end_index = *capture_index;
@@ -60,12 +63,12 @@ impl Matcher {
                 for matcher in matchers {
                     match matcher {
                         MatchPart::Matcher(matcher) => {
-                            let (capture, child_index) = matcher.compile(capture_index);
+                            let (capture, child_index) = matcher.compile(capture_index)?;
                             hirs.push(Hir::capture(capture));
                             children.push(Some(child_index));
                         }
-                        MatchPart::Regex(RegexPart { source }) => {
-                            let mut hir = match regex_syntax::parse(&source) {
+                        MatchPart::Regex(RegexPart { regex: source }) => {
+                            let mut hir = match regex_syntax::parse(source) {
                                 Ok(hir) => hir,
                                 Err(e) => panic!("invalid regex passed to MatchPart::regex: {e}"),
                             };
@@ -73,12 +76,7 @@ impl Matcher {
                             hirs.push(hir);
                             children.push(None);
                         }
-                        MatchPart::Literal(Cow::Owned(s)) => {
-                            let hir = Hir::literal(s.into_bytes().into_boxed_slice());
-                            hirs.push(hir);
-                            children.push(None);
-                        }
-                        MatchPart::Literal(Cow::Borrowed(s)) => {
+                        MatchPart::Literal(s) => {
                             let hir = Hir::literal(s.as_bytes());
                             hirs.push(hir);
                             children.push(None);
@@ -88,15 +86,17 @@ impl Matcher {
                 (Hir::concat(hirs), MatchTreeKind::Seq(children))
             }
             Matcher::Alt(matchers) => {
-                let (hirs, children) = matchers
-                    .into_iter()
-                    .map(|m| m.compile(capture_index))
-                    .map(|(capture, child_index)| (Hir::capture(capture), child_index))
-                    .unzip();
+                let mut hirs = vec![];
+                let mut children = vec![];
+                for matcher in matchers {
+                    let (capture, child_index) = matcher.compile(capture_index)?;
+                    hirs.push(Hir::capture(capture));
+                    children.push(child_index);
+                }
                 (Hir::alternation(hirs), MatchTreeKind::Alt(children))
             }
             Matcher::Optional(matcher) => {
-                let (capture, child_index) = matcher.compile(capture_index);
+                let (capture, child_index) = matcher.compile(capture_index)?;
                 let hir = optional(Hir::capture(capture));
                 (hir, MatchTreeKind::Optional(Box::new(child_index)))
             }
@@ -106,34 +106,29 @@ impl Matcher {
             name: None,
             sub: Box::new(hir),
         };
-        (capture, MatchTreeTemplate { index, kind })
+        Ok((capture, MatchTreeTemplate { index, kind }))
     }
 }
 
 impl RegexMatcherSource {
-    #[track_caller]
-    fn into_hir(self) -> Hir {
-        #[track_caller]
-        fn parse(regex: &str, error_prefix: &str) -> Hir {
-            match regex_syntax::parse(regex) {
-                Ok(hir) => hir,
-                Err(e) => panic!("sscanf: {error_prefix}: {e}"),
-            }
+    fn make_hir(&self) -> Result<Hir, String> {
+        fn parse(regex: &str, error_prefix: &str) -> Result<Hir, String> {
+            regex_syntax::parse(regex).map_err(|e| format!("sscanf: {error_prefix}: {e}"))
         }
 
-        match self {
+        let hir = match self {
             RegexMatcherSource::MatcherFromRegex(regex) => {
-                parse(&regex, "Invalid regex passed to Matcher::from_regex")
+                parse(regex, "Invalid regex passed to Matcher::from_regex")?
             }
             RegexMatcherSource::FromScanfSimple { regex, implementer } => parse(
                 regex,
                 &format!("Invalid REGEX on FromScanfSimple of type {implementer}"),
-            ),
+            )?,
             RegexMatcherSource::Integer {
                 bits,
                 signed,
                 options,
-            } => integer_get_hir(bits, signed, options),
+            } => integer_get_hir(*bits, *signed, *options),
 
             RegexMatcherSource::Char => Hir::dot(Dot::AnyChar),
             RegexMatcherSource::AnyStr => Hir::repetition(Repetition {
@@ -142,7 +137,8 @@ impl RegexMatcherSource {
                 greedy: false,
                 sub: Box::new(Hir::dot(Dot::AnyChar)),
             }),
-        }
+        };
+        Ok(hir)
     }
 }
 

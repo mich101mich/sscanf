@@ -158,7 +158,7 @@ mod tests {
     fn test_tuple_parser() {
         let input = "(1, 2)";
         type Tuple = (u8, u8);
-        let output = parse::<Tuple>(input);
+        let output = Parser::<Tuple>::new().parse(input);
         assert_eq!(output.unwrap(), (1, 2));
     }
 }

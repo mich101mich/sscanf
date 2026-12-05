@@ -23,7 +23,7 @@ mod compile;
 /// Composing matchers creates a tree that matches input strings and routes extracted values to the right field
 /// parsers. In this example, `Fraction`'s [`FromScanf::from_match`] receives a `Match` with child trees for
 /// the numerator and denominator, which are then passed to their respective `from_match` methods.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Matcher {
     /// A raw regex matcher. Created using [`Matcher::from_regex`].
@@ -45,12 +45,12 @@ pub enum Matcher {
 }
 
 /// Implementation details of [`Matcher::Regex`].
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegexMatcher {
     source: RegexMatcherSource,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RegexMatcherSource {
     MatcherFromRegex(Cow<'static, str>),
     FromScanfSimple {
@@ -99,15 +99,19 @@ impl Matcher {
     ///
     /// Also also note that the output might change between versions in a semver-defying way, similar to the output of
     /// the `Debug` implementation.
+    #[track_caller]
     pub fn debug_to_regex(&self) -> String {
         let mut capture_index = 0;
-        let (capture, _) = self.clone().compile(&mut capture_index);
+        let capture = match self.clone().compile(&mut capture_index) {
+            Ok((capture, _)) => capture,
+            Err(e) => panic!("Failed to compile regex: {e}"),
+        };
         regex_syntax::hir::Hir::capture(capture).to_string()
     }
 }
 
 /// One component of e.g. a format string when converting it to a [`Matcher`].
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MatchPart {
     /// An inner matcher for fields etc.
     Matcher(Matcher),
@@ -120,9 +124,9 @@ pub enum MatchPart {
 }
 
 /// Internal representation of [`MatchPart::Regex`].
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegexPart {
-    source: Cow<'static, str>,
+    regex: Cow<'static, str>,
 }
 
 impl MatchPart {
@@ -135,7 +139,7 @@ impl MatchPart {
     /// Any capture groups will be removed. If you need capture groups, use a [`MatchPart::Matcher`] containing a
     /// [`Matcher::from_regex`].
     pub fn regex(s: impl Into<Cow<'static, str>>) -> Self {
-        MatchPart::Regex(RegexPart { source: s.into() })
+        MatchPart::Regex(RegexPart { regex: s.into() })
     }
     /// Convenience method to create a [`MatchPart::Literal`] from a `String`, `&'static str`, or `Cow<str>`.
     pub fn literal(s: impl Into<Cow<'static, str>>) -> Self {
