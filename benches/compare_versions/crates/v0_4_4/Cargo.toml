@@ -1,0 +1,26 @@
+[package]
+name = "sscanf_bench_v044"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+has_parser = []
+
+[dependencies]
+sscanf = "=0.4.4"
+
+[[bin]]
+name = "bench_runtime"
+path = "../../src/bench_runtime.rs"
+
+[[bin]]
+name = "compile_baseline"
+path = "../../src/compile_baseline.rs"
+
+[[bin]]
+name = "compile_simple"
+path = "../../src/compile_simple.rs"
+
+[[bin]]
+name = "compile_complex"
+path = "../../src/compile_complex.rs"

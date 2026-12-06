@@ -1,0 +1,56 @@
+#![allow(unused)]
+use sscanf::sscanf;
+
+fn main() {
+    let s = std::hint::black_box("k: 123 abc");
+    let _ = sscanf!(s, "k00: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k01: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k02: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k03: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k04: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k05: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k06: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k07: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k08: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k09: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k10: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k11: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k12: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k13: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k14: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k15: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k16: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k17: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k18: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k19: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k20: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k21: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k22: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k23: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k24: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k25: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k26: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k27: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k28: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k29: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k30: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k31: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k32: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k33: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k34: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k35: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k36: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k37: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k38: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k39: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k40: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k41: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k42: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k43: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k44: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k45: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k46: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k47: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k48: {usize:/[0-9]+/} {&str}");
+    let _ = sscanf!(s, "k49: {usize:/[0-9]+/} {&str}");
+}
